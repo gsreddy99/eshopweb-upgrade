@@ -6,7 +6,6 @@ using Microsoft.eShopWeb.ApplicationCore.Entities.OrderAggregate;
 
 namespace Microsoft.eShopWeb.Infrastructure.Data
 {
-
     public class CatalogContext : DbContext
     {
         public CatalogContext(DbContextOptions<CatalogContext> options) : base(options)
@@ -23,65 +22,25 @@ namespace Microsoft.eShopWeb.Infrastructure.Data
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
-            //Intentionally rolling back this change to fix issue: https://github.com/dotnet-architecture/eShopOnWeb/issues/292
-            //Will follow up after issue has been resolved.
-            //base.OnModelCreating(builder);
-            //builder.ApplyAllConfigurationsFromCurrentAssembly();
-
-            // alternately this is built-in to EF Core 2.2
-            //builder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
-
             builder.Entity<Basket>(ConfigureBasket);
             builder.Entity<CatalogBrand>(ConfigureCatalogBrand);
             builder.Entity<CatalogType>(ConfigureCatalogType);
             builder.Entity<CatalogItem>(ConfigureCatalogItem);
             builder.Entity<Order>(ConfigureOrder);
             builder.Entity<OrderItem>(ConfigureOrderItem);
-            builder.Entity<Address>(ConfigureAddress);
-            builder.Entity<CatalogItemOrdered>(ConfigureCatalogItemOrdered);
             builder.Entity<BasketItem>(ConfigureBasketItem);
         }
 
         private void ConfigureBasketItem(EntityTypeBuilder<BasketItem> builder)
         {
             builder.Property(bi => bi.UnitPrice)
-                .IsRequired(true)
+                .IsRequired()
                 .HasColumnType("decimal(18,2)");
-        }
-
-        private void ConfigureCatalogItemOrdered(EntityTypeBuilder<CatalogItemOrdered> builder)
-        {
-            builder.Property(cio => cio.ProductName)
-                .HasMaxLength(50)
-                .IsRequired();
-        }
-
-        private void ConfigureAddress(EntityTypeBuilder<Address> builder)
-        {
-            builder.Property(a => a.ZipCode)
-                .HasMaxLength(18)
-                .IsRequired();
-
-            builder.Property(a => a.Street)
-                .HasMaxLength(180)
-                .IsRequired();
-
-            builder.Property(a => a.State)
-                .HasMaxLength(60);
-
-            builder.Property(a => a.Country)
-                .HasMaxLength(90)
-                .IsRequired();
-
-            builder.Property(a => a.City)
-                .HasMaxLength(100)
-                .IsRequired();
         }
 
         private void ConfigureBasket(EntityTypeBuilder<Basket> builder)
         {
             var navigation = builder.Metadata.FindNavigation(nameof(Basket.Items));
-
             navigation.SetPropertyAccessMode(PropertyAccessMode.Field);
         }
 
@@ -90,15 +49,15 @@ namespace Microsoft.eShopWeb.Infrastructure.Data
             builder.ToTable("Catalog");
 
             builder.Property(ci => ci.Id)
-                .ForSqlServerUseSequenceHiLo("catalog_hilo")
+                .UseHiLo("catalog_hilo")
                 .IsRequired();
 
             builder.Property(ci => ci.Name)
-                .IsRequired(true)
+                .IsRequired()
                 .HasMaxLength(50);
 
             builder.Property(ci => ci.Price)
-                .IsRequired(true)
+                .IsRequired()
                 .HasColumnType("decimal(18,2)");
 
             builder.Property(ci => ci.PictureUri)
@@ -120,8 +79,8 @@ namespace Microsoft.eShopWeb.Infrastructure.Data
             builder.HasKey(ci => ci.Id);
 
             builder.Property(ci => ci.Id)
-               .ForSqlServerUseSequenceHiLo("catalog_brand_hilo")
-               .IsRequired();
+                .UseHiLo("catalog_brand_hilo")
+                .IsRequired();
 
             builder.Property(cb => cb.Brand)
                 .IsRequired()
@@ -135,8 +94,8 @@ namespace Microsoft.eShopWeb.Infrastructure.Data
             builder.HasKey(ci => ci.Id);
 
             builder.Property(ci => ci.Id)
-               .ForSqlServerUseSequenceHiLo("catalog_type_hilo")
-               .IsRequired();
+                .UseHiLo("catalog_type_hilo")
+                .IsRequired();
 
             builder.Property(cb => cb.Type)
                 .IsRequired()
@@ -146,18 +105,51 @@ namespace Microsoft.eShopWeb.Infrastructure.Data
         private void ConfigureOrder(EntityTypeBuilder<Order> builder)
         {
             var navigation = builder.Metadata.FindNavigation(nameof(Order.OrderItems));
-
             navigation.SetPropertyAccessMode(PropertyAccessMode.Field);
 
-            builder.OwnsOne(o => o.ShipToAddress);
+            // Address is an OWNED VALUE OBJECT
+            builder.OwnsOne(o => o.ShipToAddress, a =>
+            {
+                a.Property(p => p.ZipCode)
+                    .HasMaxLength(18)
+                    .IsRequired();
+
+                a.Property(p => p.Street)
+                    .HasMaxLength(180)
+                    .IsRequired();
+
+                a.Property(p => p.State)
+                    .HasMaxLength(60);
+
+                a.Property(p => p.Country)
+                    .HasMaxLength(90)
+                    .IsRequired();
+
+                a.Property(p => p.City)
+                    .HasMaxLength(100)
+                    .IsRequired();
+            });
         }
 
         private void ConfigureOrderItem(EntityTypeBuilder<OrderItem> builder)
         {
-            builder.OwnsOne(i => i.ItemOrdered);
+            // CatalogItemOrdered is an OWNED VALUE OBJECT
+            builder.OwnsOne(i => i.ItemOrdered, io =>
+            {
+                io.Property(p => p.ProductName)
+                    .HasMaxLength(50)
+                    .IsRequired();
+
+                io.Property(p => p.PictureUri)
+                    .HasMaxLength(255)
+                    .IsRequired();
+
+                io.Property(p => p.CatalogItemId)
+                    .IsRequired();
+            });
 
             builder.Property(oi => oi.UnitPrice)
-                .IsRequired(true)
+                .IsRequired()
                 .HasColumnType("decimal(18,2)");
         }
     }
